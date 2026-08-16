@@ -204,11 +204,23 @@ mvn test
 ```
 
 Container-backed dialect tests are excluded by default because they need Docker and the SQL Server
-image is large. To include them:
+image is large. To run PostgreSQL and MySQL:
 
 ```bash
-mvn test -Dgroups=containers
+mvn test -Dgroups=containers -DexcludedGroups=sqlserver
 ```
+
+To include SQL Server as well, clear the exclusion entirely:
+
+```bash
+mvn test -Dgroups=containers -DexcludedGroups=
+```
+
+`-DexcludedGroups` is not optional here. The pom excludes the `containers` tag by default, exclusion
+beats inclusion in JUnit 5, and `-Dgroups=containers` on its own therefore selects those tests and
+then drops them again. That is not hypothetical: the first CI run did exactly this, reported
+`Tests run: 0`, and went green in sixteen seconds. The workflow now asserts a minimum test count so
+it cannot happen quietly again.
 
 ## Pointing it at Apicurio Registry
 

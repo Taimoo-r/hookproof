@@ -9,10 +9,10 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           java-version: '17'
           distribution: temurin
@@ -27,17 +27,27 @@ jobs:
   containers:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           java-version: '17'
           distribution: temurin
           cache: maven
 
+      # -DexcludedGroups replaces the pom's default of "containers". Without it the tag is selected
+      # by -Dgroups and then excluded again, and the job passes having run nothing. It did exactly
+      # that on the first push, in 16 seconds, reporting Tests run: 0 and BUILD SUCCESS.
       - name: Claim strategy correctness on PostgreSQL and MySQL
-        run: >
-          mvn -B test -Dgroups=containers
-          -Dtest='ContainerClaimStrategyTest#compareAndSwapIsCorrect,ContainerClaimStrategyTest#skipLockedIsCorrect'
-          -DfailIfNoTests=false
+        run: mvn -B test -Dgroups=containers -DexcludedGroups=sqlserver
+
+      # A guard against that failure mode returning quietly. If the tag selection ever matches
+      # nothing again, this fails the job instead of letting a green badge claim coverage.
+      - name: Fail if the container tests did not actually run
+        run: |
+          total=$(grep -rhoP 'tests="\d+"' target/surefire-reports/*.xml 2>/dev/null \
+            | grep -oP '\d+' | awk '{s+=$1} END {print s+0}')
+          echo "container tests executed: ${total:-0}"
+          # Two strategies across PostgreSQL and MySQL.
+          test "${total:-0}" -ge 4

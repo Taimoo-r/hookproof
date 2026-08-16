@@ -16,6 +16,13 @@
     <maven.compiler.release>17</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 
+    <!-- Container backed dialect tests are opt in. This has to be a property rather than a literal
+         in the surefire configuration: a hardcoded exclusion cannot be overridden from the command
+         line, so -Dgroups=containers would select the tests and the exclusion would drop them again,
+         leaving a green build that ran nothing. Override with -DexcludedGroups=sqlserver to run
+         everything except the SQL Server image. -->
+    <excludedGroups>containers</excludedGroups>
+
     <junit.version>5.11.3</junit.version>
     <testcontainers.version>1.20.4</testcontainers.version>
     <jackson.version>2.18.2</jackson.version>
@@ -109,8 +116,9 @@
         <artifactId>maven-surefire-plugin</artifactId>
         <version>3.5.2</version>
         <configuration>
-          <!-- Container-backed dialect benchmarks are opt in. They need Docker and they are slow. -->
-          <excludedGroups>containers</excludedGroups>
+          <excludedGroups>${excludedGroups}</excludedGroups>
+          <!-- If a tag selection matches nothing, that is a broken command, not a passing build. -->
+          <failIfNoSpecifiedTests>true</failIfNoSpecifiedTests>
         </configuration>
       </plugin>
       <plugin>

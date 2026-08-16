@@ -28,8 +28,8 @@ class ContainerClaimStrategyTest {
             .withBatchSize(20);
 
     @ParameterizedTest(name = "compare and swap is correct on {0}")
-    @EnumSource(value = Dialect.class, names = {"POSTGRESQL", "MYSQL", "SQLSERVER"})
-    @DisplayName("compare and swap claims every row exactly once on every dialect")
+    @EnumSource(value = Dialect.class, names = {"POSTGRESQL", "MYSQL"})
+    @DisplayName("compare and swap claims every row exactly once")
     void compareAndSwapIsCorrect(Dialect dialect) throws Exception {
         assertCorrect(dialect, new CompareAndSwapStrategy());
     }
@@ -41,6 +41,20 @@ class ContainerClaimStrategyTest {
         assertCorrect(dialect, new SkipLockedStrategy());
     }
 
+    /**
+     * SQL Server is tagged separately because its image is well over a gigabyte. CI excludes this
+     * tag by name rather than by naming the other test methods, so adding a test here cannot
+     * silently drop out of the run.
+     */
+    @Tag("sqlserver")
+    @ParameterizedTest(name = "compare and swap is correct on {0}")
+    @EnumSource(value = Dialect.class, names = {"SQLSERVER"})
+    @DisplayName("compare and swap claims every row exactly once on SQL Server")
+    void compareAndSwapIsCorrectOnSqlServer(Dialect dialect) throws Exception {
+        assertCorrect(dialect, new CompareAndSwapStrategy());
+    }
+
+    @Tag("sqlserver")
     @ParameterizedTest(name = "readpast is correct on {0}")
     @EnumSource(value = Dialect.class, names = {"SQLSERVER"})
     @DisplayName("UPDLOCK plus READPAST claims every row exactly once on SQL Server")
