@@ -50,7 +50,7 @@ public final class SkipLockedStrategy implements ClaimStrategy {
      * Deadlock retries. InnoDB treats deadlock as an ordinary outcome and rolls one transaction
      * back, expecting the application to reissue it.
      */
-    private static final int MAX_DEADLOCK_RETRIES = 5;
+    private static final int MAX_DEADLOCK_RETRIES = 10;
 
     @Override
     public List<String> claim(Connection connection, Dialect dialect, int batchSize, String worker, long now)
@@ -91,10 +91,12 @@ public final class SkipLockedStrategy implements ClaimStrategy {
 
     private static void backOff(int attempt) {
         try {
-            // Short and jittered. Two workers that back off for the same interval simply deadlock
-            // again on the retry.
-            long millis = (long) ((1L << Math.min(attempt, 4))
-                    * (1 + java.util.concurrent.ThreadLocalRandom.current().nextDouble()));
+            // Jittered, because two workers that back off for the same interval simply deadlock
+            // again on the retry. The ceiling is deliberately generous: a first attempt at this
+            // topped out near 90ms in total and one worker in six still exhausted its budget under
+            // real contention, which is a retry budget problem rather than an unworkable strategy.
+            long ceiling = 1L << Math.min(attempt, 7);
+            long millis = (long) (ceiling * (1 + java.util.concurrent.ThreadLocalRandom.current().nextDouble()));
             Thread.sleep(millis);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
@@ -120,6 +122,12 @@ public final class SkipLockedStrategy implements ClaimStrategy {
                 connection.commit();
                 return List.of();
             }
+
+            // Update in a stable order. Skip locked hands out disjoint row sets, so the primary key
+            // locks cannot collide, but the update also rewrites the (status, next_retry_at) index
+            // entry for every row it touches. Taking those in a consistent order across workers
+            // removes one of the two directions a deadlock needs.
+            locked.sort(java.util.Comparator.naturalOrder());
 
             // No status guard here. The lock taken above already excludes every other worker.
             try (PreparedStatement update = connection.prepareStatement(dialect.markClaimedSql())) {
