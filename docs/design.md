@@ -264,7 +264,14 @@ was written for. The first honest run failed: compare-and-swap was correct on bo
 locked was correct on PostgreSQL, and skip locked deadlocked on MySQL under six workers draining three
 thousand rows. The select takes its locks through the `(status, next_retry_at)` index and the update that
 follows rewrites that same index entry, because `status` is part of it, so two transactions can want the same
-locks in opposite orders. InnoDB expects the application to reissue, and it now does.
+locks in opposite orders.
+
+Fixing it took two passes, and the first one is the more instructive. Adding a deadlock retry with five
+attempts and a backoff topping out near 90ms in total dropped the failures from five workers to one. That
+partial result was the useful signal: a retry that helps but does not finish is a budget problem, not a
+broken approach. The second pass sorted the locked ids so every worker rewrites the index entries in the same
+order, removing one of the two directions a deadlock needs, and raised the budget to ten attempts with jitter
+up to about a quarter second. Four tests across both engines now pass in 47 seconds.
 
 The finding matters more than the fix. Skip locked is usually described as the faster path you reach for once
 correctness is settled. On MySQL it brings a deadlock path that compare-and-swap does not have, so "portable
