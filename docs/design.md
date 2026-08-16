@@ -258,6 +258,19 @@ not measuring the thing it claims to. There is now a jittered bucket: gaps that 
 fitting a curve are reported as randomised growth and pass. It is a reminder that a tool built by testing it
 against deliberately broken subjects will be good at recognising breakage and bad at recognising health.
 
+**`SKIP LOCKED` deadlocks on MySQL, and only a real container showed it.** Every local run was against H2,
+which has no skip locked path at all, so the strategy went to CI never having executed against the engines it
+was written for. The first honest run failed: compare-and-swap was correct on both PostgreSQL and MySQL, skip
+locked was correct on PostgreSQL, and skip locked deadlocked on MySQL under six workers draining three
+thousand rows. The select takes its locks through the `(status, next_retry_at)` index and the update that
+follows rewrites that same index entry, because `status` is part of it, so two transactions can want the same
+locks in opposite orders. InnoDB expects the application to reissue, and it now does.
+
+The finding matters more than the fix. Skip locked is usually described as the faster path you reach for once
+correctness is settled. On MySQL it brings a deadlock path that compare-and-swap does not have, so "portable
+floor, dialect optimisation on top" is not just a sequencing preference, it is the option with fewer failure
+modes.
+
 **The `SKIP LOCKED` portability story is the opposite of the usual one.** PostgreSQL 9.5, MySQL 8.0 and
 Oracle all support it, and SQL Server reaches the same behaviour through `READPAST`. The dialect with no fast
 path is H2, which is the one most test suites run on. So a portable compare-and-swap is not a compromise made

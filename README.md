@@ -176,6 +176,15 @@ open question is whether the faster path is worth maintaining alongside it.
 Every id every worker claims is collected and compared, so a strategy that hands the same delivery
 to two workers is caught rather than rewarded for being quick about it.
 
+**What that caught.** Against real containers, compare-and-swap was correct on both PostgreSQL and
+MySQL and `FOR UPDATE SKIP LOCKED` was correct on PostgreSQL, but skip locked **deadlocked on
+MySQL** with six workers draining three thousand rows. The select takes its locks through the
+`(status, next_retry_at)` index and the following update rewrites that same entry, since `status` is
+part of it, so two transactions can want the same locks in opposite orders. InnoDB expects the
+application to reissue, and `SkipLockedStrategy` now retries on SQLState 40001 and 40P01. Skip
+locked is worth having, but it is not a drop-in optimisation: it buys throughput and costs you a
+deadlock path that compare-and-swap never has.
+
 > **These are not publishable benchmark numbers.** Everything runs on one machine, the databases are
 > containers on that same machine, and no attempt is made to model latency between a dispatcher and
 > its database. The ratio between two strategies measured in the same run is meaningful. The
