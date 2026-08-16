@@ -1,0 +1,255 @@
+{
+  "left" : {
+    "producer" : {
+      "name" : "reference/slice-mimic",
+      "description" : "in process engine modelling the proposal's described design (body only HMAC, 1/2/4/8s backoff, no jitter, Retry-After ignored). A model, not the real slice."
+    },
+    "startedAt" : "2026-08-16T08:07:09.350475400Z",
+    "durationMillis" : 121044,
+    "config" : {
+      "quietPeriodFloorMillis" : 3000,
+      "maxWaitMillis" : 90000,
+      "expectedMaxAttempts" : 8
+    },
+    "summary" : {
+      "pass" : 12,
+      "fail" : 1,
+      "warn" : 2,
+      "inconclusive" : 0,
+      "not_applicable" : 0
+    },
+    "hasFailures" : true,
+    "results" : [ {
+      "checkId" : "signature-present",
+      "question" : "Is the delivery signed with a recognisable scheme?",
+      "outcome" : "PASS",
+      "finding" : "signed using HMAC-SHA256 over body only (X-Registry-Signature)",
+      "evidence" : [ "headers sent: Content-Length, Host, Content-Type, User-Agent, X-Registry-Delivery-Id, X-Registry-Signature" ]
+    }, {
+      "checkId" : "signature-verifies",
+      "question" : "Does the signature verify with the subscription secret?",
+      "outcome" : "PASS",
+      "finding" : "signature verified, verified over {body}, hex encoded",
+      "evidence" : [ "scheme: HMAC-SHA256 over body only (X-Registry-Signature)", "body length: 299 bytes", "detail: verified over {body}, hex encoded" ]
+    }, {
+      "checkId" : "replay-protection",
+      "question" : "Can a captured delivery be replayed and still verify?",
+      "outcome" : "FAIL",
+      "finding" : "a captured delivery replays indefinitely, the signature covers body only",
+      "evidence" : [ "scheme: HMAC-SHA256 over body only (X-Registry-Signature)", "signed material covers: body", "captured request re verified out of band: still valid", "no timestamp in the signed material, so no tolerance window is possible" ]
+    }, {
+      "checkId" : "cloudevents-structure",
+      "question" : "Is the payload a valid CloudEvent, and which HTTP mode is used?",
+      "outcome" : "PASS",
+      "finding" : "valid CloudEvents 1.0 in structured mode, type io.hookproof.reference.artifact.created",
+      "evidence" : [ "content type: application/cloudevents+json; charset=utf-8", "mode: STRUCTURED", "attributes: id, type, time, specversion, data, source, datacontenttype" ]
+    }, {
+      "checkId" : "idempotency-key",
+      "question" : "Do retries carry a stable, signed identifier a receiver can deduplicate on?",
+      "outcome" : "PASS",
+      "finding" : "the CloudEvents id is constant across retries and the body is signed",
+      "evidence" : [ "3 attempts observed", "CloudEvents id stable across attempts: cf879aff-96ec-4425-8df7-5cdfd9422771" ]
+    }, {
+      "checkId" : "retries-on-5xx",
+      "question" : "Are server errors retried until they succeed?",
+      "outcome" : "PASS",
+      "finding" : "retried and succeeded on attempt 4",
+      "evidence" : [ "receiver rejected the first 3 attempts with 500", "attempts observed: 4", "gaps: 1.0s, 2.0s, 4.0s" ]
+    }, {
+      "checkId" : "retries-on-429",
+      "question" : "Is a 429 rate limit response retried rather than treated as permanent?",
+      "outcome" : "PASS",
+      "finding" : "retried through rate limiting and succeeded on attempt 3",
+      "evidence" : [ "receiver answered 429 with Retry-After: 1 for the first 2 attempts", "attempts observed: 3", "gaps: 1.0s, 2.0s" ]
+    }, {
+      "checkId" : "no-retry-on-permanent",
+      "question" : "Is a permanent 410 Gone left alone rather than retried?",
+      "outcome" : "PASS",
+      "finding" : "stopped after the first 410, as it should",
+      "evidence" : [ "receiver answered 410 Gone to every attempt", "attempts observed: 1", "gaps: no retries" ]
+    }, {
+      "checkId" : "retries-on-reset",
+      "question" : "Is a TCP connection reset retried?",
+      "outcome" : "PASS",
+      "finding" : "retried through the resets and succeeded on attempt 3",
+      "evidence" : [ "receiver aborted the first 2 connections with RST", "attempts observed: 3", "gaps: 1.0s, 2.0s" ]
+    }, {
+      "checkId" : "no-false-success-on-partial",
+      "question" : "Is a 200 whose body is truncated by a reset treated as a failure?",
+      "outcome" : "PASS",
+      "finding" : "the truncated 200 was rejected and the delivery was retried",
+      "evidence" : [ "receiver sent 200 OK plus 16 body bytes, then RST, on attempt 1", "attempts observed: 2", "gaps: 1.0s" ]
+    }, {
+      "checkId" : "backoff-shape",
+      "question" : "What retry schedule is observed on the wire?",
+      "outcome" : "PASS",
+      "finding" : "exponential backoff, base about 1.99, starting at 1.0s",
+      "evidence" : [ "attempts observed: 5", "gaps: 1.0s, 2.0s, 4.0s, 8.0s", "classification: exponential, base about 1.99, first delay 1.0s" ]
+    }, {
+      "checkId" : "honours-retry-after",
+      "question" : "Does a Retry-After header actually change when the next attempt is made?",
+      "outcome" : "WARN",
+      "finding" : "retried after 1.0s when the receiver asked for 6s, Retry-After is ignored",
+      "evidence" : [ "natural first backoff after 500: 1.0s", "Retry-After asked for 6s, next attempt came after 1.0s" ]
+    }, {
+      "checkId" : "backoff-jitter",
+      "question" : "Is the retry schedule randomised, or identical on every run?",
+      "outcome" : "WARN",
+      "finding" : "the schedule is deterministic, every delivery queued together will retry in the same instant",
+      "evidence" : [ "run 1 gaps: 1.0s, 2.0s, 4.0s", "run 2 gaps: 1.0s, 2.0s, 4.0s", "largest relative difference between runs: 2.5%" ]
+    }, {
+      "checkId" : "gives-up-eventually",
+      "question" : "Against a permanently failing receiver, does delivery stop, and after how many attempts?",
+      "outcome" : "PASS",
+      "finding" : "stopped after 5 attempts spanning 15.1s",
+      "evidence" : [ "receiver answered 500 to every attempt", "attempts observed: 5", "gaps: 1.0s, 2.0s, 4.0s, 8.0s", "observation window: 35.2s", "total time spent retrying: 15.1s" ]
+    }, {
+      "checkId" : "retries-on-timeout",
+      "question" : "Is an unanswered request abandoned and retried?",
+      "outcome" : "PASS",
+      "finding" : "abandoned the attempt after about 11.0s and retried",
+      "evidence" : [ "receiver held attempt 1 open for 14s without responding", "attempts observed: 2", "gaps: 11.0s" ]
+    } ]
+  },
+  "right" : {
+    "producer" : {
+      "name" : "reference/recommended",
+      "description" : "the same engine with Standard Webhooks signing, 429 retried, Retry-After honoured and jitter on"
+    },
+    "startedAt" : "2026-08-16T08:09:10.396725600Z",
+    "durationMillis" : 163855,
+    "config" : {
+      "quietPeriodFloorMillis" : 3000,
+      "maxWaitMillis" : 90000,
+      "expectedMaxAttempts" : 8
+    },
+    "summary" : {
+      "pass" : 14,
+      "fail" : 0,
+      "warn" : 0,
+      "inconclusive" : 1,
+      "not_applicable" : 0
+    },
+    "hasFailures" : false,
+    "results" : [ {
+      "checkId" : "signature-present",
+      "question" : "Is the delivery signed with a recognisable scheme?",
+      "outcome" : "PASS",
+      "finding" : "signed using Standard Webhooks",
+      "evidence" : [ "headers sent: Content-Length, Host, Content-Type, User-Agent, webhook-id, webhook-signature, webhook-timestamp" ]
+    }, {
+      "checkId" : "signature-verifies",
+      "question" : "Does the signature verify with the subscription secret?",
+      "outcome" : "PASS",
+      "finding" : "signature verified, verified over {id}.{timestamp}.{body}",
+      "evidence" : [ "scheme: Standard Webhooks", "body length: 299 bytes", "detail: verified over {id}.{timestamp}.{body}" ]
+    }, {
+      "checkId" : "replay-protection",
+      "question" : "Can a captured delivery be replayed and still verify?",
+      "outcome" : "PASS",
+      "finding" : "signed timestamp present, replays are detectable",
+      "evidence" : [ "scheme: Standard Webhooks", "signed material covers: body, delivery_id, timestamp", "a receiver can bound acceptance with the signed timestamp" ]
+    }, {
+      "checkId" : "cloudevents-structure",
+      "question" : "Is the payload a valid CloudEvent, and which HTTP mode is used?",
+      "outcome" : "PASS",
+      "finding" : "valid CloudEvents 1.0 in structured mode, type io.hookproof.reference.artifact.created",
+      "evidence" : [ "content type: application/cloudevents+json; charset=utf-8", "mode: STRUCTURED", "attributes: id, type, time, specversion, data, source, datacontenttype" ]
+    }, {
+      "checkId" : "idempotency-key",
+      "question" : "Do retries carry a stable, signed identifier a receiver can deduplicate on?",
+      "outcome" : "PASS",
+      "finding" : "the CloudEvents id is constant across retries and the body is signed",
+      "evidence" : [ "3 attempts observed", "CloudEvents id stable across attempts: cd02cdb1-1f1e-4539-8bf3-ebccaf66cd76" ]
+    }, {
+      "checkId" : "retries-on-5xx",
+      "question" : "Are server errors retried until they succeed?",
+      "outcome" : "PASS",
+      "finding" : "retried and succeeded on attempt 4",
+      "evidence" : [ "receiver rejected the first 3 attempts with 500", "attempts observed: 4", "gaps: 0.8s, 1.4s, 2.7s" ]
+    }, {
+      "checkId" : "retries-on-429",
+      "question" : "Is a 429 rate limit response retried rather than treated as permanent?",
+      "outcome" : "PASS",
+      "finding" : "retried through rate limiting and succeeded on attempt 3",
+      "evidence" : [ "receiver answered 429 with Retry-After: 1 for the first 2 attempts", "attempts observed: 3", "gaps: 1.0s, 1.0s" ]
+    }, {
+      "checkId" : "no-retry-on-permanent",
+      "question" : "Is a permanent 410 Gone left alone rather than retried?",
+      "outcome" : "PASS",
+      "finding" : "stopped after the first 410, as it should",
+      "evidence" : [ "receiver answered 410 Gone to every attempt", "attempts observed: 1", "gaps: no retries" ]
+    }, {
+      "checkId" : "retries-on-reset",
+      "question" : "Is a TCP connection reset retried?",
+      "outcome" : "PASS",
+      "finding" : "retried through the resets and succeeded on attempt 3",
+      "evidence" : [ "receiver aborted the first 2 connections with RST", "attempts observed: 3", "gaps: 0.6s, 1.2s" ]
+    }, {
+      "checkId" : "no-false-success-on-partial",
+      "question" : "Is a 200 whose body is truncated by a reset treated as a failure?",
+      "outcome" : "PASS",
+      "finding" : "the truncated 200 was rejected and the delivery was retried",
+      "evidence" : [ "receiver sent 200 OK plus 16 body bytes, then RST, on attempt 1", "attempts observed: 2", "gaps: 0.9s" ]
+    }, {
+      "checkId" : "backoff-shape",
+      "question" : "What retry schedule is observed on the wire?",
+      "outcome" : "PASS",
+      "finding" : "exponential backoff, base about 1.73, starting at 0.8s",
+      "evidence" : [ "attempts observed: 4", "gaps: 0.8s, 1.5s, 2.4s", "classification: exponential, base about 1.73, first delay 0.8s" ]
+    }, {
+      "checkId" : "honours-retry-after",
+      "question" : "Does a Retry-After header actually change when the next attempt is made?",
+      "outcome" : "PASS",
+      "finding" : "waited about the requested 6s, distinctly longer than its own backoff",
+      "evidence" : [ "natural first backoff after 500: 0.8s", "Retry-After asked for 6s, next attempt came after 6.0s" ]
+    }, {
+      "checkId" : "backoff-jitter",
+      "question" : "Is the retry schedule randomised, or identical on every run?",
+      "outcome" : "PASS",
+      "finding" : "the schedule varies between runs, so retries are spread out",
+      "evidence" : [ "run 1 gaps: 0.6s, 1.3s, 2.9s", "run 2 gaps: 0.5s, 1.8s, 2.1s", "largest relative difference between runs: 45.2%" ]
+    }, {
+      "checkId" : "gives-up-eventually",
+      "question" : "Against a permanently failing receiver, does delivery stop, and after how many attempts?",
+      "outcome" : "INCONCLUSIVE",
+      "finding" : "still retrying after 90s, the ceiling is beyond this observation window. Rerun with a longer --max-wait to find it",
+      "evidence" : [ "receiver answered 500 to every attempt", "attempts observed: 7", "gaps: 0.6s, 2.0s, 3.1s, 6.2s, 12.3s, 29.7s", "observation window: 90.0s" ]
+    }, {
+      "checkId" : "retries-on-timeout",
+      "question" : "Is an unanswered request abandoned and retried?",
+      "outcome" : "PASS",
+      "finding" : "abandoned the attempt after about 10.7s and retried",
+      "evidence" : [ "receiver held attempt 1 open for 14s without responding", "attempts observed: 2", "gaps: 10.7s" ]
+    } ]
+  },
+  "differences" : [ {
+    "checkId" : "replay-protection",
+    "question" : "Can a captured delivery be replayed and still verify?",
+    "leftOutcome" : "FAIL",
+    "leftFinding" : "a captured delivery replays indefinitely, the signature covers body only",
+    "rightOutcome" : "PASS",
+    "rightFinding" : "signed timestamp present, replays are detectable"
+  }, {
+    "checkId" : "honours-retry-after",
+    "question" : "Does a Retry-After header actually change when the next attempt is made?",
+    "leftOutcome" : "WARN",
+    "leftFinding" : "retried after 1.0s when the receiver asked for 6s, Retry-After is ignored",
+    "rightOutcome" : "PASS",
+    "rightFinding" : "waited about the requested 6s, distinctly longer than its own backoff"
+  }, {
+    "checkId" : "backoff-jitter",
+    "question" : "Is the retry schedule randomised, or identical on every run?",
+    "leftOutcome" : "WARN",
+    "leftFinding" : "the schedule is deterministic, every delivery queued together will retry in the same instant",
+    "rightOutcome" : "PASS",
+    "rightFinding" : "the schedule varies between runs, so retries are spread out"
+  }, {
+    "checkId" : "gives-up-eventually",
+    "question" : "Against a permanently failing receiver, does delivery stop, and after how many attempts?",
+    "leftOutcome" : "PASS",
+    "leftFinding" : "stopped after 5 attempts spanning 15.1s",
+    "rightOutcome" : "INCONCLUSIVE",
+    "rightFinding" : "still retrying after 90s, the ceiling is beyond this observation window. Rerun with a longer --max-wait to find it"
+  } ]
+}

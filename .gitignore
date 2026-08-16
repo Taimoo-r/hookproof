@@ -1,0 +1,8 @@
+target/
+*.iml
+.idea/
+.vscode/
+.DS_Store
+
+# reports/ is deliberately NOT ignored. The generated markdown is the evidence this
+# project exists to produce, and it is linked from the proposal, so it belongs in git.

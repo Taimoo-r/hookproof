@@ -1,0 +1,21 @@
+{
+  "runAt" : "2026-08-16T08:11:59.894441700Z",
+  "environment" : "Windows 11, JDK 17.0.19, 12 cores. Targets: H2 in process",
+  "allStrategiesCorrect" : true,
+  "results" : [ {
+    "dialect" : "h2",
+    "fastPathAvailable" : "none",
+    "strategy" : "cas",
+    "seededRows" : 20000,
+    "workers" : 8,
+    "batchSize" : 20,
+    "elapsedMillis" : 3914,
+    "claimsPerSecond" : 5110,
+    "totalClaimed" : 20000,
+    "duplicateClaims" : 0,
+    "unclaimed" : 0,
+    "correct" : true,
+    "correctnessNote" : "correct",
+    "relativeToCas" : 1.0
+  } ]
+}

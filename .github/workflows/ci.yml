@@ -1,0 +1,43 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: temurin
+          cache: maven
+
+      - name: Build and test
+        run: mvn -B verify
+
+  # The dialect benchmarks need Docker, so they run separately and are allowed to be slow.
+  # SQL Server is left out here: the image is well over a gigabyte and the correctness
+  # property it verifies is the same one PostgreSQL and MySQL already cover on this runner.
+  containers:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: temurin
+          cache: maven
+
+      - name: Claim strategy correctness on PostgreSQL and MySQL
+        run: >
+          mvn -B test -Dgroups=containers
+          -Dtest='ContainerClaimStrategyTest#compareAndSwapIsCorrect,ContainerClaimStrategyTest#skipLockedIsCorrect'
+          -DfailIfNoTests=false
